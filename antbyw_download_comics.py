@@ -40,8 +40,10 @@ def unzip_file(zip_path, extract_path):
             zip_ref.extractall(extract_path)
         
         # 检查是否产生了一级冗余目录
-        # 获取解压后的所有文件夹
-        content = [f for f in os.listdir(extract_path) if not f.startswith('.')]
+        # 获取解压后的所有内容，排除掉当前的 zip 文件和隐藏文件
+        zip_file_name = os.path.basename(zip_path)
+        content = [f for f in os.listdir(extract_path) if not f.startswith('.') and f != zip_file_name]
+        
         if len(content) == 1:
             sub_path = os.path.join(extract_path, content[0])
             if os.path.isdir(sub_path):
@@ -62,12 +64,12 @@ def download_file(url, save_path, cookie_str, referer):
     req.add_header('Referer', referer)
     
     try:
-        with urllib.request.urlopen(req) as response:
+        with urllib.request.urlopen(req, timeout=30) as response:
             total_size = int(response.info().get('Content-Length', 0))
             downloaded = 0
             with open(save_path, 'wb') as out_file:
                 while True:
-                    chunk = response.read(1024 * 64)
+                    chunk = response.read(1024 * 128) # 128KB chunks
                     if not chunk: break
                     out_file.write(chunk)
                     downloaded += len(chunk)
@@ -75,6 +77,16 @@ def download_file(url, save_path, cookie_str, referer):
                         percent = downloaded * 100 // total_size
                         sys.stdout.write(f"\r    -> 下载中: {percent}% [{downloaded}/{total_size} bytes]")
                         sys.stdout.flush()
+            
+            # 校验逻辑：如果下载的大小远小于 Content-Length，或者刚好是 64KB 的倍数且太小
+            if total_size > 0 and downloaded < total_size:
+                print(f"\n    -> 警告: 下载不完整 ({downloaded}/{total_size})")
+                return False
+            
+            if downloaded <= 65536: # 恰好 64KB 或更小，通常是损坏的
+                print(f"\n    -> 警告: 文件大小异常 ({downloaded} bytes)")
+                return False
+                
             print("\n    -> 下载完成")
         return True
     except Exception as e:
@@ -194,9 +206,19 @@ def main():
                 
                 if res_json.get('code') == 3 and res_json.get('msg'):
                     dl_url = res_json['msg']
-                    # 加上 n 参数以便服务器识别文件名
                     final_url = f"{dl_url}?n={urllib.parse.quote(chapter['full_title'])}"
-                    if not download_file(final_url, zip_path, cookie_str, target_url):
+                    
+                    # 尝试最多 3 次
+                    success = False
+                    for attempt in range(3):
+                        if download_file(final_url, zip_path, cookie_str, target_url):
+                            success = True
+                            break
+                        else:
+                            print(f"    -> 下载尝试 {attempt + 1} 失败，准备重试...")
+                            time.sleep(3)
+                    
+                    if not success:
                         continue
                 else:
                     msg = res_json.get('msg', '未知错误')
