@@ -7,12 +7,10 @@ import time
 import sys
 import zipfile
 
-# --- 配置 ---
+# --- 基础配置 ---
 COOKIE_FILE = 'cookies.txt'
-LOGGED_IN_PAGE = 'page_logged_in.html'
 BASE_URL = 'https://www.antbyw.com/'
 USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-COMIC_PAGE_URL = 'https://www.antbyw.com/plugin.php?id=jameson_manhua&c=index&a=bofang&kuid=173282'
 
 def load_cookies(cookie_file):
     cookies = {}
@@ -43,11 +41,11 @@ def unzip_file(zip_path, extract_path):
     except:
         return False
 
-def download_file(url, save_path, cookie_str):
+def download_file(url, save_path, cookie_str, referer):
     req = urllib.request.Request(url)
     req.add_header('User-Agent', USER_AGENT)
     req.add_header('Cookie', cookie_str)
-    req.add_header('Referer', COMIC_PAGE_URL)
+    req.add_header('Referer', referer)
     
     try:
         with urllib.request.urlopen(req) as response:
@@ -70,51 +68,76 @@ def download_file(url, save_path, cookie_str):
         return False
 
 def main():
+    if len(sys.argv) < 2:
+        print("使用方法: python3 antbyw_download_comics.py <URL>")
+        print("例如: python3 antbyw_download_comics.py 'https://www.antbyw.com/plugin.php?id=jameson_manhua&c=index&a=bofang&kuid=169390'")
+        return
+
+    target_url = sys.argv[1]
+    # 提取 kuid 用于区分缓存页面
+    kuid_match = re.search(r'kuid=(\d+)', target_url)
+    if not kuid_match:
+        print("无效的 URL，未找到 kuid")
+        return
+    kuid = kuid_match.group(1)
+    cache_page = f"page_{kuid}.html"
+
     cookie_dict = load_cookies(COOKIE_FILE)
     if not cookie_dict:
-        print("未找到有效 Cookie，请确认已登录")
+        print("未找到有效 Cookie，请确认已登录并生成 cookies.txt")
         return
     cookie_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
     
-    # 如果本地没有页面，先抓取一个
-    if not os.path.exists(LOGGED_IN_PAGE):
-        print(f"正在抓取漫画页面...")
-        req = urllib.request.Request(COMIC_PAGE_URL)
+    # 获取页面内容
+    print(f"正在获取/加载页面: {target_url}...")
+    if not os.path.exists(cache_page):
+        req = urllib.request.Request(target_url)
         req.add_header('User-Agent', USER_AGENT)
         req.add_header('Cookie', cookie_str)
-        with urllib.request.urlopen(req) as response:
-            html = response.read().decode('utf-8', errors='ignore')
-            with open(LOGGED_IN_PAGE, 'w', encoding='utf-8') as f:
-                f.write(html)
+        try:
+            with urllib.request.urlopen(req) as response:
+                html = response.read().decode('utf-8', errors='ignore')
+                with open(cache_page, 'w', encoding='utf-8') as f:
+                    f.write(html)
+        except Exception as e:
+            print(f"获取页面失败: {e}")
+            return
     else:
-        with open(LOGGED_IN_PAGE, 'r', encoding='utf-8', errors='ignore') as f:
+        with open(cache_page, 'r', encoding='utf-8', errors='ignore') as f:
             html = f.read()
     
+    # 解析漫画信息
     title_match = re.search(r'<title>([^<]*)', html)
-    comic_name = re.sub(r'[\\/:*?"<>|]', '_', title_match.group(1).split('_')[0].strip()) if title_match else "Unknown"
+    comic_name = re.sub(r'[\\/:*?"<>|]', '_', title_match.group(1).split('_')[0].strip()) if title_match else f"Comic_{kuid}"
     
     fh_match = re.search(r'formhash=([a-f0-9]+)', html)
     formhash = fh_match.group(1) if fh_match else None
     
     if not formhash:
-        print("错误: 无法获取 formhash，可能 Cookie 已过期")
+        print("错误: 无法获取 formhash，可能 Cookie 已失效，请尝试重新登录。")
         return
         
     print(f"漫画: {comic_name}")
     
+    # 提取所有章节下载链接
     pattern = r"dl\('[^']+', this, '(\d+)'\).*?title=\"([^\"]*)\""
     matches = re.findall(pattern, html, re.DOTALL)
     
     chapters = []
     for zjid, full_title in matches:
-        if "卷" in full_title: continue
+        if "卷" in full_title: continue # 过滤单行本，只下“单话”
         chapter_name = full_title.split('_')[-1] if '_' in full_title else full_title
         chapters.append({'zjid': zjid, 'full_title': full_title, 'chapter_name': chapter_name})
     
-    chapters.reverse()
+    chapters.reverse() # 从第一话开始
     total = len(chapters)
+    if total == 0:
+        print("未发现可下载的单话章节。")
+        return
     print(f"共发现 {total} 个单话章节。")
     
+    ajax_base_url = f"{BASE_URL}plugin.php?id=jameson_manhua:ajax&inajax=1&formhash={formhash}"
+
     for i, chapter in enumerate(chapters, 1):
         chapter_dir = f"download/{comic_name}/{chapter['chapter_name']}"
         os.makedirs(chapter_dir, exist_ok=True)
@@ -122,7 +145,7 @@ def main():
         
         print(f"[{i}/{total}] 正在处理: {chapter['chapter_name']}")
         
-        # 检查是否已经解压 (如果目录下有图片文件则认为已解压)
+        # 跳过已解压的目录
         has_images = any(f.lower().endswith(('.jpg', '.png', '.webp')) for f in os.listdir(chapter_dir))
         if has_images:
             print(f"    -> 已解压，跳过")
@@ -136,42 +159,46 @@ def main():
                 'formhash': formhash
             }
             post_data = urllib.parse.urlencode(payload).encode('utf-8')
-            ajax_url = f"{BASE_URL}plugin.php?id=jameson_manhua:ajax&inajax=1&formhash={formhash}"
             
-            req = urllib.request.Request(ajax_url, data=post_data)
+            req = urllib.request.Request(ajax_base_url, data=post_data)
             req.add_header('User-Agent', USER_AGENT)
             req.add_header('Cookie', cookie_str)
-            req.add_header('Referer', COMIC_PAGE_URL)
+            req.add_header('Referer', target_url)
             req.add_header('X-Requested-With', 'XMLHttpRequest')
             req.add_header('Content-Type', 'application/x-www-form-urlencoded')
             
             try:
                 with urllib.request.urlopen(req) as response:
                     res_raw = response.read().decode('utf-8')
-                if "<root>" in res_raw:
-                    res_raw = re.sub(r'<root>.*<!\[CDATA\[', '', res_raw, flags=re.DOTALL)
-                    res_raw = re.sub(r'\]\]>.*</root>', '', res_raw, flags=re.DOTALL)
+                
+                # 提取 CDATA 内容（Discuz! AJAX 包装）
+                if "<![CDATA[" in res_raw:
+                    res_raw = re.sub(r'.*?<!\[CDATA\[', '', res_raw, flags=re.DOTALL)
+                    res_raw = re.sub(r'\]\]>.*', '', res_raw, flags=re.DOTALL)
+                
                 res_json = json.loads(res_raw.strip())
                 
                 if res_json.get('code') == 3 and res_json.get('msg'):
                     dl_url = res_json['msg']
+                    # 加上 n 参数以便服务器识别文件名
                     final_url = f"{dl_url}?n={urllib.parse.quote(chapter['full_title'])}"
-                    if not download_file(final_url, zip_path, cookie_str):
+                    if not download_file(final_url, zip_path, cookie_str, target_url):
                         continue
                 else:
-                    print(f"    -> 无法下载: {res_json.get('msg')}")
+                    msg = res_json.get('msg', '未知错误')
+                    print(f"    -> 无法下载: {msg}")
                     if res_json.get('code') == 2: break
                     continue
             except Exception as e:
-                print(f"    -> 错误: {e}")
+                print(f"    -> 获取下载地址时出错: {e}")
                 continue
 
-        # 下载后解压
+        # 解压并删除 zip
         if os.path.exists(zip_path):
             print(f"    -> 正在解压...")
             if unzip_file(zip_path, chapter_dir):
                 print(f"    -> 解压完成")
-                os.remove(zip_path) # 解压后删除 zip
+                os.remove(zip_path)
             else:
                 print(f"    -> 解压失败")
             
