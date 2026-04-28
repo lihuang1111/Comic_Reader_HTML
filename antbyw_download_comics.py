@@ -9,7 +9,7 @@ import zipfile
 import shutil
 
 # --- 基础配置 ---
-COOKIE_FILE = 'cookies.txt'
+COOKIE_FILES = ['cookies.txt', 'cookies_antbyw.txt']
 BASE_URL = 'https://www.antbyw.com/'
 USER_AGENT = (
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
@@ -124,6 +124,24 @@ def main():
         return
 
     target_url = sys.argv[1]
+    
+    # 查找可用的 Cookie 文件
+    cookie_dict = {}
+    used_cookie_file = None
+    for cf in COOKIE_FILES:
+        if os.path.exists(cf):
+            cookie_dict = load_cookies(cf)
+            if cookie_dict:
+                used_cookie_file = cf
+                break
+    
+    if not cookie_dict:
+        print(f"未找到有效 Cookie，请确认 {COOKIE_FILES} 之一存在且包含登录信息")
+        return
+    
+    print(f"加载 Cookie 成功 (源: {used_cookie_file})")
+    cookie_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
+
     # 提取 kuid 用于区分缓存页面
     kuid_match = re.search(r'kuid=(\d+)', target_url)
     if not kuid_match:
@@ -131,12 +149,6 @@ def main():
         return
     kuid = kuid_match.group(1)
     cache_page = f"page_{kuid}.html"
-
-    cookie_dict = load_cookies(COOKIE_FILE)
-    if not cookie_dict:
-        print("未找到有效 Cookie，请确认已登录并生成 cookies.txt")
-        return
-    cookie_str = "; ".join([f"{k}={v}" for k, v in cookie_dict.items()])
 
     # 获取页面内容
     print(f"正在获取/加载页面: {target_url}...")

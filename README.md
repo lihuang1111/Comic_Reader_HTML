@@ -17,11 +17,25 @@
 
 ## 准备工作
 
+您需要获取 Ant搬运网的 Cookie 才能进行下载。有两种方式可以生成所需的文件：
+
+### 方式 A：使用自动登录脚本（推荐）
+
+运行以下命令自动生成 `cookies_antbyw.txt`：
+
+```bash
+python3 antbyw_login.py <用户名> <密码>
+```
+
+脚本会自动处理登录并保存 Cookie。下载脚本会自动优先查找 `cookies.txt`，如果不存在则使用 `cookies_antbyw.txt`。
+
+### 方式 B：手动导出
+
 1. **登录账号**：在浏览器中登录您的 Ant搬运网账号。
-2. **获取 Cookie**：
-   - 使用浏览器的开发者工具或插件（如 "Get cookies.txt"）导出该站点的 Cookie。
-   - 将导出的内容保存为项目根目录下的 `cookies.txt` 文件。
-   - 确保 `cookies.txt` 包含 `u0F3_2132_auth` 和 `u0F3_2132_saltkey` 等关键验证字段。
+2. **导出 Cookie**：
+   - 使用浏览器的开发者工具或插件（如 "Get cookies.txt"）导出该站点的 Cookie（Netscape 格式）。
+   - 将导出的内容保存为项目根目录下的 `cookies.txt`。
+   - 确保包含 `u0F3_2132_auth` 和 `u0F3_2132_saltkey` 字段。
 
 ## 使用方法
 
