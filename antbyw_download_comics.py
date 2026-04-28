@@ -6,6 +6,7 @@ import urllib.parse
 import time
 import sys
 import zipfile
+import shutil
 
 # --- 基础配置 ---
 COOKIE_FILE = 'cookies.txt'
@@ -37,8 +38,21 @@ def unzip_file(zip_path, extract_path):
             return False
         with zipfile.ZipFile(zip_path, 'r') as zip_ref:
             zip_ref.extractall(extract_path)
+        
+        # 检查是否产生了一级冗余目录
+        # 获取解压后的所有文件夹
+        content = [f for f in os.listdir(extract_path) if not f.startswith('.')]
+        if len(content) == 1:
+            sub_path = os.path.join(extract_path, content[0])
+            if os.path.isdir(sub_path):
+                # 将子目录内容上移
+                for item in os.listdir(sub_path):
+                    shutil.move(os.path.join(sub_path, item), os.path.join(extract_path, item))
+                # 删除现在的空子目录
+                os.rmdir(sub_path)
         return True
-    except:
+    except Exception as e:
+        print(f"解压处理出错: {e}")
         return False
 
 def download_file(url, save_path, cookie_str, referer):
