@@ -171,7 +171,7 @@ def main():
             print(f"    -> 正在解压...")
             if unzip_file(zip_path, chapter_dir):
                 print(f"    -> 解压完成")
-                # os.remove(zip_path) # 可选：解压后删除 zip
+                os.remove(zip_path) # 解压后删除 zip
             else:
                 print(f"    -> 解压失败")
             
