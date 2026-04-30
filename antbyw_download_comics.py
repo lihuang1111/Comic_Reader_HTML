@@ -287,6 +287,11 @@ def main():
 
         time.sleep(1.5)
 
+    # 清理临时页面缓存
+    if os.path.exists(cache_page):
+        os.remove(cache_page)
+        print(f"已清理临时缓存文件: {cache_page}")
+
 
 if __name__ == "__main__":
     main()
