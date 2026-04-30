@@ -68,13 +68,19 @@ class ComicHandler(http.server.SimpleHTTPRequestHandler):
 def run_server():
     # 启动前先刷新一次
     update_json()
-    
+
     # 允许端口复用
     socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.TCPServer(("", PORT), ComicHandler) as httpd:
-        print(f"漫画阅读器已启动: http://localhost:{PORT}/reader.html")
-        print("点击网页上的刷新按钮可自动更新目录。")
-        httpd.serve_forever()
+    try:
+        with socketserver.TCPServer(("", PORT), ComicHandler) as httpd:
+            print(f"漫画阅读器已启动: http://localhost:{PORT}/reader.html")
+            print("点击网页上的刷新按钮可自动更新目录。")
+            print("按下 Ctrl+C 可停止服务器。")
+            httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\n正在停止服务器...")
+        # 此处不需要显式关闭，with 语句会自动处理
+        print("服务器已安全退出。")
 
 if __name__ == "__main__":
     run_server()
