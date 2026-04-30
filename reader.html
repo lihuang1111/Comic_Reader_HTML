@@ -189,7 +189,7 @@
                 allData = await response.json();
                 renderComicList();
             } catch (e) {
-                alert("未找到 comics_data.json，请先运行 scanner.py");
+                alert("未找到 comics_data.json，请先运行 comic_server.py");
             }
         }
 
@@ -260,8 +260,19 @@
             });
         }
 
-        function refreshData() {
-            loadData();
+        async function refreshData() {
+            const btn = document.querySelector('.panel-header .btn');
+            btn.textContent = "刷新中...";
+            try {
+                // 先请求后端重新扫描
+                await fetch('/api/refresh');
+                // 再重新加载 JSON 数据
+                await loadData();
+                btn.textContent = "刷新";
+            } catch (e) {
+                alert("刷新失败，请确保 comic_server.py 正在运行");
+                btn.textContent = "刷新";
+            }
         }
 
         // 侧边栏切换

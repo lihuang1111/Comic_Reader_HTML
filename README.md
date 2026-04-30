@@ -39,23 +39,38 @@ python3 antbyw_login.py <用户名> <密码>
 
 ## 使用方法
 
+### 下载漫画
+
 在终端运行以下命令：
 
 ```bash
 python3 antbyw_download_comics.py '<漫画详情页URL>'
 ```
 
-### 示例
-
+示例：
 ```bash
 python3 antbyw_download_comics.py 'https://www.antbyw.com/plugin.php?id=jameson_manhua&c=index&a=bofang&kuid=173282'
 ```
 
+### 阅读漫画
+
+脚本附带了一个本地 Web 阅读器，方便浏览下载的漫画：
+
+1. **启动服务器**：
+   ```bash
+   python3 comic_server.py
+   ```
+2. **访问阅读器**：在浏览器打开 `http://localhost:8000/reader.html`。
+3. **自动刷新**：在网页上点击“刷新”按钮，服务器会自动重新扫描 `download` 目录并更新列表。
+
 ## 文件说明
 
 - `antbyw_download_comics.py`: 核心下载脚本。
-- `cookies.txt`: 存储登录会话信息（需手动提供，已被 `.gitignore` 忽略）。
-- `download/`: 下载后的漫画图片将存储在此目录下（按 漫画名/章节名 分类）。
+- `antbyw_login.py`: 自动登录并生成 Cookie 的脚本。
+- `comic_server.py`: 本地 Web 服务端，负责扫描目录和提供接口。
+- `reader.html`: 功能完整的 Web 端阅读器界面。
+- `cookies.txt` / `cookies_antbyw.txt`: 存储登录会话信息（已被 `.gitignore` 忽略）。
+- `download/`: 漫画图片存储目录。
 - `page_<kuid>.html`: 脚本运行时生成的临时页面缓存。
 
 ## 注意事项
