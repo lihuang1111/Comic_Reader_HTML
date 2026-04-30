@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>本地漫画阅读器</title>
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --panel-color: #2d2d2d;
+            --text-color: #e0e0e0;
+            --accent-color: #4a90e2;
+        }
+
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* 侧边栏样式 */
+        #sidebar {
+            width: 300px;
+            background-color: var(--panel-color);
+            border-right: 1px solid #444;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.3s ease;
+            z-index: 100;
+        }
+
+        .panel-header {
+            padding: 20px;
+            border-bottom: 1px solid #444;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        #comic-list, #chapter-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        .item {
+            padding: 10px 15px;
+            margin-bottom: 5px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.2s;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .item:hover {
+            background-color: #3d3d3d;
+        }
+
+        .item.active {
+            background-color: var(--accent-color);
+            color: white;
+        }
+
+        /* 主阅读区样式 */
+        #main-view {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            background-color: #000;
+        }
+
+        #toolbar {
+            padding: 10px 20px;
+            background-color: rgba(45, 45, 45, 0.9);
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            justify-content: center;
+            z-index: 10;
+        }
+
+        .btn {
+            background: #444;
+            border: none;
+            color: white;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .btn:hover { background: #555; }
+
+        #viewer {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px 0;
+            scroll-behavior: smooth;
+        }
+
+        .comic-page {
+            max-width: 100%;
+            margin-bottom: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            transition: width 0.2s ease;
+        }
+
+        /* 响应式调整 */
+        @media (max-width: 768px) {
+            #sidebar {
+                position: absolute;
+                height: 100%;
+                transform: translateX(-100%);
+            }
+            #sidebar.open {
+                transform: translateX(0);
+            }
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <div class="panel-header">
+            <span>漫画库</span>
+            <button class="btn" onclick="refreshData()" style="padding: 4px 8px; font-size: 12px;">刷新</button>
+        </div>
+        <div id="comic-list">
+            <!-- 漫画列表将在此生成 -->
+        </div>
+        <div class="panel-header">
+            <span>章节目录</span>
+        </div>
+        <div id="chapter-list">
+            <!-- 章节列表将在此生成 -->
+        </div>
+    </div>
+
+    <div id="main-view">
+        <div id="toolbar">
+            <button class="btn" id="toggle-sidebar">☰ 目录</button>
+            <div style="flex:1; text-align: center; font-size: 14px;" id="current-title">请选择漫画</div>
+            <button class="btn" onclick="changeZoom(-10)">-</button>
+            <span id="zoom-level">100%</span>
+            <button class="btn" onclick="changeZoom(10)">+</button>
+            <button class="btn" onclick="resetZoom()">重置</button>
+        </div>
+        
+        <div id="viewer">
+            <!-- 图片将在此加载 -->
+            <div class="loading" id="loader">加载中...</div>
+        </div>
+    </div>
+
+    <script>
+        let allData = {};
+        let currentComic = "";
+        let currentChapter = "";
+        let zoom = 80; // 默认缩放，适应屏幕
+
+        const comicListEl = document.getElementById('comic-list');
+        const chapterListEl = document.getElementById('chapter-list');
+        const viewerEl = document.getElementById('viewer');
+        const currentTitleEl = document.getElementById('current-title');
+        const zoomLevelEl = document.getElementById('zoom-level');
+
+        // 加载数据
+        async function loadData() {
+            try {
+                const response = await fetch('comics_data.json?t=' + Date.now());
+                allData = await response.json();
+                renderComicList();
+            } catch (e) {
+                alert("未找到 comics_data.json，请先运行 scanner.py");
+            }
+        }
+
+        function renderComicList() {
+            comicListEl.innerHTML = "";
+            Object.keys(allData).forEach(name => {
+                const div = document.createElement('div');
+                div.className = 'item';
+                div.textContent = name;
+                div.onclick = () => selectComic(name, div);
+                comicListEl.appendChild(div);
+            });
+        }
+
+        function selectComic(name, element) {
+            document.querySelectorAll('#comic-list .item').forEach(i => i.classList.remove('active'));
+            element.classList.add('active');
+            currentComic = name;
+            renderChapterList();
+        }
+
+        function renderChapterList() {
+            chapterListEl.innerHTML = "";
+            const chapters = Object.keys(allData[currentComic]);
+            chapters.forEach(name => {
+                const div = document.createElement('div');
+                div.className = 'item';
+                div.textContent = name;
+                div.onclick = () => loadChapter(name, div);
+                chapterListEl.appendChild(div);
+            });
+        }
+
+        function loadChapter(name, element) {
+            document.querySelectorAll('#chapter-list .item').forEach(i => i.classList.remove('active'));
+            element.classList.add('active');
+            currentChapter = name;
+            currentTitleEl.textContent = `${currentComic} - ${currentChapter}`;
+            
+            viewerEl.innerHTML = "";
+            const images = allData[currentComic][currentChapter];
+            
+            images.forEach(src => {
+                const img = document.createElement('img');
+                img.src = src;
+                img.className = 'comic-page';
+                img.style.width = zoom + "%";
+                img.loading = "lazy";
+                viewerEl.appendChild(img);
+            });
+            viewerEl.scrollTop = 0;
+        }
+
+        function changeZoom(delta) {
+            zoom = Math.max(10, Math.min(200, zoom + delta));
+            updateZoom();
+        }
+
+        function resetZoom() {
+            zoom = 80;
+            updateZoom();
+        }
+
+        function updateZoom() {
+            zoomLevelEl.textContent = zoom + "%";
+            document.querySelectorAll('.comic-page').forEach(img => {
+                img.style.width = zoom + "%";
+            });
+        }
+
+        function refreshData() {
+            loadData();
+        }
+
+        // 侧边栏切换
+        document.getElementById('toggle-sidebar').onclick = () => {
+            document.getElementById('sidebar').classList.toggle('open');
+        };
+
+        // 初始化
+        loadData();
+        updateZoom();
+    </script>
+</body>
+</html>
