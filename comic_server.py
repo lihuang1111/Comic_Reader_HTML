@@ -65,6 +65,10 @@ class ComicHandler(http.server.SimpleHTTPRequestHandler):
             # 其他请求交由基类处理（提供文件服务）
             super().do_GET()
 
+class ThreadedHTTPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    """支持多线程的 HTTP 服务器"""
+    pass
+
 def run_server():
     # 启动前先刷新一次
     update_json()
@@ -72,7 +76,7 @@ def run_server():
     # 允许端口复用
     socketserver.TCPServer.allow_reuse_address = True
     try:
-        with socketserver.TCPServer(("", PORT), ComicHandler) as httpd:
+        with ThreadedHTTPServer(("", PORT), ComicHandler) as httpd:
             print(f"漫画阅读器已启动: http://localhost:{PORT}/reader.html")
             print("点击网页上的刷新按钮可自动更新目录。")
             print("按下 Ctrl+C 可停止服务器。")
@@ -81,6 +85,7 @@ def run_server():
         print("\n正在停止服务器...")
         # 此处不需要显式关闭，with 语句会自动处理
         print("服务器已安全退出。")
+
 
 if __name__ == "__main__":
     run_server()

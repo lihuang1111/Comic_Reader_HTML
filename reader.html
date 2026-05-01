@@ -41,6 +41,7 @@
             opacity: 0;
             transform: translateX(-100%);
             border: none;
+            pointer-events: none;
         }
 
         .panel-header {
@@ -188,7 +189,7 @@
     <div id="sidebar">
         <div class="panel-header">
             <span>漫画库</span>
-            <button class="btn" onclick="refreshData()" style="padding: 4px 8px; font-size: 12px;">刷新</button>
+            <button class="btn" id="refresh-btn" onclick="refreshData()" style="padding: 4px 8px; font-size: 12px;">刷新</button>
         </div>
         <div class="search-box">
             <input type="text" id="comic-search" placeholder="搜索漫画..." oninput="handleSearch()">
@@ -320,21 +321,26 @@
         }
 
         async function refreshData() {
-            const btn = document.querySelector('.panel-header .btn');
+            const btn = document.getElementById('refresh-btn');
+            if (btn.disabled) return;
+            
             const originalText = btn.textContent;
             btn.textContent = "刷新中...";
+            btn.disabled = true;
             try {
                 await fetch('/api/refresh');
                 await loadData();
-                btn.textContent = originalText;
             } catch (e) {
                 alert("刷新失败，请确保 comic_server.py 正在运行");
+            } finally {
                 btn.textContent = originalText;
+                btn.disabled = false;
             }
         }
 
         // 侧边栏切换逻辑
-        document.getElementById('toggle-sidebar').onclick = () => {
+        document.getElementById('toggle-sidebar').onclick = (e) => {
+            e.stopPropagation();
             document.getElementById('sidebar').classList.toggle('hidden');
         };
 
