@@ -5,3 +5,4 @@ page_*.html
 *.log
 comics_data.json
 .DS_Store
+.antigravitycli/
